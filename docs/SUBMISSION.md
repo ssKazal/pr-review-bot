@@ -143,8 +143,45 @@ The comment states plainly which actions were automatic and which are not.
 ### 7c. Auto-fix on live PR #1 — ✅ human-gated
 
 Triggered only after the `auto-fix` label was applied by a human; the bot does
-nothing on an unlabeled PR. Result captured in
-`docs/evidence/autofix-comment.md` and summarized in §8.
+nothing on an unlabeled PR. It then pushed commit `6aea473`:
+
+```
+🤖 **Auto-fix applied** — triggered by the human-applied `auto-fix` label
+(that label is the approval gate).
+
+app/discounts.py: line 10: == None → is None
+bot/autofix.py: line 4: == None → is None
+applied 2 fix(es)
+
+Full test suite ran green after these fixes.
+```
+
+It fixed the `== None` blocker and correctly **left the `eval` blocker and the
+mutable default alone** — neither has a behavior-preserving mechanical rewrite,
+so both remain human work. That restraint is the design working as intended.
+
+### 7c-bis. The auto-fixer found a bug in itself
+
+The second line of that output is a genuine defect, not a success: `bot/autofix.py`
+line 4 is *prose inside the module's own docstring* describing the `== None`
+rule. The regex guard excluded single- and double-quoted literals but not
+triple-quoted strings or comments, so the bot rewrote its own documentation
+into the nonsense "`is None` → `is None`". The test suite stayed green because
+docstring prose has no runtime behavior — which is exactly why this class of bug
+survives a test gate.
+
+Fixed properly (commit `c1488e2`): the regex guard was replaced with
+`tokenize`-based span protection that excludes every STRING and COMMENT token,
+and unparseable sources are now skipped rather than rewritten blind. Four
+regression tests were written first (red), then the fix (green) — 61 tests now
+pass. The fixer run against itself now reports `applied 0 fix(es)`.
+
+Reported here rather than quietly patched because it is the most instructive
+result of the whole exercise: an auto-fixer that edits source text will
+eventually edit text that only *looks* like source, and a green test suite will
+not tell you. It is also the argument for the human gate — had this run
+unlabeled and unattended across a repository, it would have silently corrupted
+documentation everywhere the pattern appeared in prose.
 
 ### 7d. Workflow runs
 
