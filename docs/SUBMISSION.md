@@ -1,7 +1,9 @@
 # Submission — From Review Logic to a Deployed PR Bot
 
-Target repository: **https://github.com/ssKazal/pr-review-bot** (created for this
-assignment: a Python app with an 18-test suite, plus the review bot itself).
+Target repository: **https://github.com/ssKazal/pr-review-bot** — private;
+created for this assignment (a Python app with an 18-test suite, plus the
+review bot itself). Grant the grader read access, or see `docs/evidence/` for
+the raw captured output of every live run.
 Live PR reviewed end-to-end by the bot: **PR #1** · Triage demo: **Issue #2**.
 
 | Deliverable | Where |
@@ -93,6 +95,14 @@ YAML block scalar. Confirmed locally with `yaml.safe_load` (the other three
 workflows parsed fine), fixed with `-m`/`-m`, and re-validated before pushing.
 Worth recording because it is the exact failure mode the assignment's CI step
 invites, and because the diagnosis came from *jobs == 0*, not from guessing.
+
+A second CI-mechanics issue followed: applying the `auto-fix` label produced no
+run at all. Cause — the PR's head branch was cut before `.github/workflows/`
+existed, and a `pull_request`-triggered workflow must exist in the PR's own
+head for the event to have anything to run. Fixed by merging `main` into the
+feature branch, after which the `labeled` event fired normally. Both incidents
+are the same lesson: with Actions, "nothing happened" is a distinct and
+common failure signal from "the job failed," and it points somewhere else.
 
 ## 7. Live end-to-end evidence
 

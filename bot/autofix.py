@@ -7,10 +7,10 @@ requires judgment stays a review finding for a human.
 CLI:  python -m bot.autofix <file.py> [...]
 """
 
+import io
 import re
 import sys
-
-_STRING = re.compile(r"(\"(?:[^\"\\]|\\.)*\"|'(?:[^'\\]|\\.)*')")
+import tokenize
 
 TRANSFORMS = [
     (re.compile(r"==\s*None\b"), "is None", "== None → is None"),
@@ -27,19 +27,52 @@ def _fix_code_segment(segment: str) -> tuple[str, list[str]]:
     return segment, changes
 
 
+def _protected_spans(text: str) -> dict[int, list[tuple[int, int]]]:
+    """Per-line (start_col, end_col) spans of strings and comments.
+
+    Raises tokenize.TokenError / SyntaxError on unparseable input.
+    """
+    spans: dict[int, list[tuple[int, int]]] = {}
+    tokens = tokenize.generate_tokens(io.StringIO(text).readline)
+    for tok in tokens:
+        if tok.type not in (tokenize.STRING, tokenize.COMMENT):
+            continue
+        (start_row, start_col), (end_row, end_col) = tok.start, tok.end
+        for row in range(start_row, end_row + 1):
+            lo = start_col if row == start_row else 0
+            hi = end_col if row == end_row else len(tok.line)
+            spans.setdefault(row, []).append((lo, hi))
+    return spans
+
+
 def autofix_source(text: str) -> tuple[str, list[str]]:
-    """Return (fixed_text, change descriptions). String literals are untouched."""
+    """Return (fixed_text, change descriptions).
+
+    Only real code is rewritten: string literals (including docstrings) and
+    comments are left byte-for-byte alone, and unparseable source is skipped
+    entirely rather than rewritten blind.
+    """
+    try:
+        protected = _protected_spans(text)
+    except (tokenize.TokenError, SyntaxError, IndentationError):
+        return text, []
+
     out_lines = []
     changes: list[str] = []
     for line_no, line in enumerate(text.splitlines(keepends=True), start=1):
-        parts = _STRING.split(line)
-        for i, part in enumerate(parts):
-            if i % 2 == 1:  # a string literal segment
-                continue
-            fixed, found = _fix_code_segment(part)
-            parts[i] = fixed
+        pieces: list[str] = []
+        cursor = 0
+        for lo, hi in sorted(protected.get(line_no, [])):
+            lo, hi = max(lo, cursor), max(hi, cursor)
+            fixed, found = _fix_code_segment(line[cursor:lo])
+            pieces.append(fixed)
+            pieces.append(line[lo:hi])  # protected, verbatim
             changes.extend(f"line {line_no}: {label}" for label in found)
-        out_lines.append("".join(parts))
+            cursor = hi
+        fixed, found = _fix_code_segment(line[cursor:])
+        pieces.append(fixed)
+        changes.extend(f"line {line_no}: {label}" for label in found)
+        out_lines.append("".join(pieces))
     return "".join(out_lines), changes
 
 
