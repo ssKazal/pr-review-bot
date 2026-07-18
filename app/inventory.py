@@ -1,81 +1,53 @@
 """Inventory management.
 
-NOTE: legacy module — grew organically, scheduled for cleanup.
+Refactored from a single string-dispatched `do_op` method into named methods.
+`do_op` remains as a thin compatibility shim for legacy callers; behavior is
+pinned by tests/test_inventory.py.
 """
+
+DEFAULT_LOCATION = "default"
 
 
 class InventoryManager:
     def __init__(self):
-        self.d = {}
-        self.log = []
+        self._stock: dict[str, dict[str, int]] = {}
+        self.log: list[tuple] = []
 
-    def do_op(self, op, sku, qty=None, loc=None):
-        # dispatch on a string op code; everything funnels through here
+    def add(self, sku: str, qty: int, loc: str | None = None) -> bool:
+        location = loc if loc is not None else DEFAULT_LOCATION
+        per_location = self._stock.setdefault(sku, {})
+        per_location[location] = per_location.get(location, 0) + qty
+        self.log.append(("add", sku, qty, loc))
+        return True
+
+    def remove(self, sku: str, qty: int, loc: str | None = None) -> bool:
+        location = loc if loc is not None else DEFAULT_LOCATION
+        per_location = self._stock.get(sku)
+        if per_location is None or location not in per_location:
+            return False
+        if per_location[location] < qty:
+            return False
+        per_location[location] -= qty
+        self.log.append(("remove", sku, qty, loc))
+        return True
+
+    def count(self, sku: str, loc: str | None = None) -> int:
+        per_location = self._stock.get(sku, {})
+        if loc is not None:
+            return per_location.get(loc, 0)
+        return sum(per_location.values())
+
+    def locations(self, sku: str) -> list[str]:
+        return [loc for loc, qty in self._stock.get(sku, {}).items() if qty > 0]
+
+    def do_op(self, op: str, sku: str, qty: int | None = None, loc: str | None = None):
+        """Legacy string-dispatch entry point; prefer the named methods."""
         if op == "add":
-            if sku in self.d:
-                if loc is not None:
-                    if loc in self.d[sku]:
-                        self.d[sku][loc] = self.d[sku][loc] + qty
-                    else:
-                        self.d[sku][loc] = qty
-                else:
-                    if "default" in self.d[sku]:
-                        self.d[sku]["default"] = self.d[sku]["default"] + qty
-                    else:
-                        self.d[sku]["default"] = qty
-            else:
-                if loc is not None:
-                    self.d[sku] = {loc: qty}
-                else:
-                    self.d[sku] = {"default": qty}
-            self.log.append(("add", sku, qty, loc))
-            return True
-        elif op == "remove":
-            if sku in self.d:
-                if loc is not None:
-                    if loc in self.d[sku]:
-                        if self.d[sku][loc] >= qty:
-                            self.d[sku][loc] = self.d[sku][loc] - qty
-                            self.log.append(("remove", sku, qty, loc))
-                            return True
-                        else:
-                            return False
-                    else:
-                        return False
-                else:
-                    if "default" in self.d[sku]:
-                        if self.d[sku]["default"] >= qty:
-                            self.d[sku]["default"] = self.d[sku]["default"] - qty
-                            self.log.append(("remove", sku, qty, loc))
-                            return True
-                        else:
-                            return False
-                    else:
-                        return False
-            else:
-                return False
-        elif op == "count":
-            if sku in self.d:
-                if loc is not None:
-                    if loc in self.d[sku]:
-                        return self.d[sku][loc]
-                    else:
-                        return 0
-                else:
-                    t = 0
-                    for k in self.d[sku]:
-                        t = t + self.d[sku][k]
-                    return t
-            else:
-                return 0
-        elif op == "locations":
-            if sku in self.d:
-                r = []
-                for k in self.d[sku]:
-                    if self.d[sku][k] > 0:
-                        r.append(k)
-                return r
-            else:
-                return []
-        else:
-            raise ValueError("bad op: " + str(op))
+            return self.add(sku, qty, loc)
+        if op == "remove":
+            return self.remove(sku, qty, loc)
+        if op == "count":
+            return self.count(sku, loc)
+        if op == "locations":
+            return self.locations(sku)
+        raise ValueError("bad op: " + str(op))

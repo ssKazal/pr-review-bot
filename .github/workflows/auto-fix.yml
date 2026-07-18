@@ -1,0 +1,64 @@
+# Auto-fix — HUMAN-GATED. Nothing runs until a maintainer applies the
+# `auto-fix` label to a PR; the label is the approval. The bot then applies
+# only mechanical, behavior-preserving transforms (bot/autofix.py), runs the
+# full test suite, and pushes ONLY if the suite is green. Same-repo PRs only
+# (never pushes to forks). Every bot commit is clearly attributed.
+
+name: Auto-fix (label-gated)
+
+on:
+  pull_request:
+    types: [labeled]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  autofix:
+    if: >-
+      github.event.label.name == 'auto-fix' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - run: pip install pytest
+
+      - name: Apply safe mechanical fixes
+        run: python -m bot.autofix $(git ls-files '*.py' | grep -v '^bot_tests/fixtures') | tee autofix.log
+
+      - name: Test suite must stay green
+        run: pytest tests/ bot_tests/ -q
+
+      - name: Commit, push, and report
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          if git diff --quiet; then
+            gh pr comment "$PR" --body "🤖 **Auto-fix ran** (triggered by the human-applied \`auto-fix\` label): no safe mechanical fixes were applicable."
+            exit 0
+          fi
+          git config user.name "pr-review-bot[autofix]"
+          git config user.email "github-actions@github.com"
+          git commit -am "bot: apply safe mechanical auto-fixes
+
+Label-gated automatic action; full test suite green after fixes."
+          git push
+          {
+            echo "🤖 **Auto-fix applied** — triggered by the human-applied \`auto-fix\` label (that label is the approval gate)."
+            echo ""
+            echo '```'
+            cat autofix.log
+            echo '```'
+            echo ""
+            echo "Full test suite ran green after these fixes. Review the bot commit like any other."
+          } > autofix-comment.md
+          gh pr comment "$PR" --body-file autofix-comment.md
