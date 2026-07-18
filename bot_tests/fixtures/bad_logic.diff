@@ -1,0 +1,20 @@
+diff --git a/app/pricing.py b/app/pricing.py
+--- a/app/pricing.py
++++ b/app/pricing.py
+@@ -1,2 +1,18 @@
+ """Pricing helpers."""
+
++def bulk_price(prices=[]):
++    total = 0
++    for i in range(len(prices) - 1):
++        total += prices[i]
++    return total
++
++
++def find_rate(rate):
++    if rate == None:
++        return 0
++    try:
++        return 100 / rate
++    except:
++        return 0

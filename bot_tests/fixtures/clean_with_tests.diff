@@ -1,0 +1,15 @@
+diff --git a/app/cart.py b/app/cart.py
+--- a/app/cart.py
++++ b/app/cart.py
+@@ -40,3 +40,8 @@
+     def item_count(self) -> int:
++        """Total units across all line items."""
++        return sum(i.quantity for i in self.items.values())
+diff --git a/tests/test_cart.py b/tests/test_cart.py
+--- a/tests/test_cart.py
++++ b/tests/test_cart.py
+@@ -50,2 +50,6 @@
++
++
++def test_item_count():
++    assert make_cart().item_count() == 3

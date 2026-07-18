@@ -1,0 +1,15 @@
+diff --git a/app/tools.py b/app/tools.py
+--- a/app/tools.py
++++ b/app/tools.py
+@@ -0,0 +1,12 @@
++import subprocess
++
++password = "hunter2"
++
++
++def calc(user_expr):
++    return eval(user_expr)
++
++
++def run_cmd(cmd):
++    return subprocess.run(cmd, shell=True)
