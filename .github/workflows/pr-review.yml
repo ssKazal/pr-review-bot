@@ -1,0 +1,50 @@
+# PR Review Bot — runs the explore→plan→reviewers→report pipeline on every PR
+# and posts (or updates) a single sticky review comment.
+#
+# Security posture:
+# - `pull_request` trigger (NOT pull_request_target): fork PRs run against the
+#   fork's code with a read-only token and no secrets.
+# - Only permission beyond read is pull-requests:write, needed to comment.
+# - No third-party actions beyond actions/checkout + actions/setup-python.
+
+name: PR Review Bot
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build PR diff against base
+        run: git diff origin/${{ github.base_ref }}...HEAD -- . ':!.github' > pr.diff
+
+      - name: Run review bot
+        run: python -m bot.runner --diff-file pr.diff --output comment.md
+
+      - name: Post sticky review comment
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          existing=$(gh api "repos/$REPO/issues/$PR/comments" \
+            --jq '.[] | select(.body | startswith("### 🤖 PR Review Bot")) | .id' | head -1)
+          if [ -n "$existing" ]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$existing" -F body=@comment.md
+          else
+            gh pr comment "$PR" --repo "$REPO" --body-file comment.md
+          fi

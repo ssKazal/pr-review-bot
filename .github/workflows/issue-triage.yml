@@ -1,0 +1,50 @@
+# Issue triage — AUTOMATIC labeling + a triage comment on newly opened issues.
+# Closing, assigning, or overriding priority stays human.
+#
+# Injection safety: issue title/body are attacker-controlled text, so they are
+# passed to the triage script via environment variables — never interpolated
+# into the shell script itself.
+
+name: Issue Triage
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  triage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Classify issue
+        env:
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+        run: python -m bot.triage "$ISSUE_TITLE" "$ISSUE_BODY" > triage.json
+
+      - name: Apply labels and comment
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: |
+          labels=$(jq -r '.labels | join(",")' triage.json)
+          priority=$(jq -r '.priority' triage.json)
+          for label in $(jq -r '.labels[]' triage.json); do
+            gh label create "$label" --force --color BFD4F2 --description "auto-created by triage bot" || true
+          done
+          if [ "$priority" = "high" ]; then
+            gh label create "priority:high" --force --color D93F0B --description "auto-created by triage bot" || true
+            labels="$labels,priority:high"
+          fi
+          gh issue edit "$ISSUE" --add-label "$labels"
+          jq -r '.comment' triage.json > triage-comment.md
+          gh issue comment "$ISSUE" --body-file triage-comment.md
