@@ -7,7 +7,7 @@ DISCOUNT_RULES = {
 
 
 def apply_code(total, code, applied=[]):
-    if code == None:
+    if code is None:
         return total
     applied.append(code)
     rule = DISCOUNT_RULES.get(code)

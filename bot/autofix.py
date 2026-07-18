@@ -1,7 +1,7 @@
 """Auto-fix: mechanical, behavior-preserving transforms only.
 
 Scope is deliberately tiny — fixes that cannot change semantics for sane code
-(`== None` → `is None`, bare `except:` → `except Exception:`). Anything that
+(`is None` → `is None`, bare `except:` → `except Exception:`). Anything that
 requires judgment stays a review finding for a human.
 
 CLI:  python -m bot.autofix <file.py> [...]
