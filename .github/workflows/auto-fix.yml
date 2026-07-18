@@ -48,9 +48,8 @@ jobs:
           fi
           git config user.name "pr-review-bot[autofix]"
           git config user.email "github-actions@github.com"
-          git commit -am "bot: apply safe mechanical auto-fixes
-
-Label-gated automatic action; full test suite green after fixes."
+          git commit -am "bot: apply safe mechanical auto-fixes" \
+            -m "Label-gated automatic action; full test suite green after fixes."
           git push
           {
             echo "🤖 **Auto-fix applied** — triggered by the human-applied \`auto-fix\` label (that label is the approval gate)."
